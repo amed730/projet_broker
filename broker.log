@@ -1,0 +1,23 @@
+[13:10:25] Client (Socket 0) : Démarrage du serveur Broker
+[13:10:30] Client (Socket 4) : Connexion établie
+[13:10:34] Client (Socket 4) : A demandé les INFOs du marché
+[13:10:49] Client (Socket 5) : Connexion établie
+[13:10:52] Client (Socket 5) : A demandé les INFOs du marché
+[13:15:54] Client (Socket 0) : Démarrage du serveur Broker
+[13:16:09] Client (Socket 4) : Connexion établie
+[13:16:19] Client (Socket 4) : Commande inconnue : ACHAT
+[13:17:19] Client (Socket 4) : Achat réussi
+[13:23:10] Client (Socket 0) : Démarrage du serveur Broker
+[13:23:28] Client (Socket 4) : Connexion établie
+[13:23:33] Client (Socket 4) : Commande inconnue : ACHAT
+[13:23:58] Client (Socket 4) : Achat réussi (Broker a encaissé)
+[13:24:46] Client (Socket 4) : A demandé les INFOs du marché
+[13:25:15] Client (Socket 5) : Connexion établie
+[13:25:32] Client (Socket 5) : Vente réussie (Broker a payé)
+[13:25:41] Client (Socket 4) : A demandé les INFOs du marché
+[13:27:27] Client (Socket 0) : Démarrage du serveur Broker
+[13:27:36] Client (Socket 4) : Connexion établie
+[13:27:39] Client (Socket 4) : A demandé les INFOs du marché
+[13:27:53] Client (Socket 5) : Connexion établie
+[13:28:12] Client (Socket 5) : Achat réussi (Prix augmenté)
+[13:28:34] Client (Socket 4) : A demandé les INFOs du marché
