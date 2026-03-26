@@ -20,7 +20,6 @@ ProduitClient mon_portefeuille[NB_PRODUITS] = {
     {"USD/CAD", 0}
 };
 
-// Fonction pour trouver l'index d'un produit dans le tableau
 int trouver_produit(const char *nom_produit) {
     for (int i = 0; i < NB_PRODUITS; i++) {
         if (strcmp(mon_portefeuille[i].nom, nom_produit) == 0) {
@@ -37,6 +36,20 @@ void afficher_portefeuille() {
         printf("- %s : %d actions\n", mon_portefeuille[i].nom, mon_portefeuille[i].quantite);
     }
     printf("------------------------\n");
+}
+
+// --- NOUVEAU : Fonction pour lire le prix d'un produit dans le texte du serveur ---
+float extraire_prix(char *buffer_info, const char *produit) {
+    char *pos = strstr(buffer_info, produit);
+    if (pos != NULL) {
+        char *pos_prix = strstr(pos, "Prix = ");
+        if (pos_prix != NULL) {
+            float prix;
+            sscanf(pos_prix, "Prix = %f", &prix);
+            return prix;
+        }
+    }
+    return -1.0;
 }
 
 int main() {
@@ -66,6 +79,7 @@ int main() {
     int valread = read(sock, buffer, BUFFER_SIZE);
     if (valread > 0) {
         printf("%s", buffer);
+        printf("(Bonus) Mode Auto : AUTO_ACHAT <Prod> <Qte> <Prix Max> | AUTO_VENTE <Prod> <Qte> <Prix Min>\n> ");
     }
 
     while (1) {
@@ -81,26 +95,69 @@ int main() {
             continue;
         }
 
-        // --- NOUVEAU : Vérification locale (Robustesse) ---
         char cmd[20], prod[20];
         int qte = 0;
+        float prix_cible = 0.0;
         
-        // On découpe ce que l'utilisateur a tapé pour l'analyser
-        if (sscanf(input, "%19s %19s %d", cmd, prod, &qte) == 3) {
-            if (strcmp(cmd, "VENTE") == 0) {
-                int idx = trouver_produit(prod);
-                if (idx == -1) {
-                    printf("Erreur locale : Produit inconnu.\n> ");
-                    continue;
+        // --- NOUVEAU : Interception des commandes AUTO (4 paramètres) ---
+        if (sscanf(input, "%19s %19s %d %f", cmd, prod, &qte, &prix_cible) == 4 && 
+           (strcmp(cmd, "AUTO_ACHAT") == 0 || strcmp(cmd, "AUTO_VENTE") == 0)) {
+            
+            // Vérifications locales de base
+            int idx = trouver_produit(prod);
+            if (idx == -1) {
+                printf("Erreur locale : Produit inconnu.\n> ");
+                continue;
+            }
+            if (strcmp(cmd, "AUTO_VENTE") == 0 && mon_portefeuille[idx].quantite < qte) {
+                printf("Erreur locale : Tu n'as pas assez d'actions pour programmer cette vente.\n> ");
+                continue;
+            }
+
+            printf("[MODE AUTO] Surveillance du %s déclenchée. Cible : %.4f $\n", prod, prix_cible);
+            
+            int condition_remplie = 0;
+            while (!condition_remplie) {
+                // 1. Demander les infos au serveur
+                send(sock, "INFO", 4, 0);
+                memset(buffer, 0, BUFFER_SIZE);
+                read(sock, buffer, BUFFER_SIZE);
+                
+                // 2. Extraire le prix actuel
+                float prix_actuel = extraire_prix(buffer, prod);
+                printf("... Prix actuel : %.4f $ ", prix_actuel);
+                
+                // 3. Vérifier si on achète ou on vend
+                if (strcmp(cmd, "AUTO_ACHAT") == 0 && prix_actuel <= prix_cible) {
+                    printf("-> DÉCLENCHEMENT DE L'ACHAT !\n");
+                    sprintf(input, "ACHAT %s %d", prod, qte); // On transforme l'input en commande classique
+                    condition_remplie = 1;
+                } 
+                else if (strcmp(cmd, "AUTO_VENTE") == 0 && prix_actuel >= prix_cible) {
+                    printf("-> DÉCLENCHEMENT DE LA VENTE !\n");
+                    sprintf(input, "VENTE %s %d", prod, qte); // On transforme l'input en commande classique
+                    condition_remplie = 1;
+                } 
+                else {
+                    printf("-> On patiente...\n");
+                    sleep(2); // On attend 2 secondes pour ne pas spammer le serveur
                 }
-                if (mon_portefeuille[idx].quantite < qte) {
-                    printf("Erreur locale : Tu ne peux pas vendre %d %s, tu n'en as que %d.\n> ", 
-                           qte, prod, mon_portefeuille[idx].quantite);
-                    continue; // On bloque l'envoi, on retourne au début de la boucle
-                }
+            }
+            // Ici, on a remplacé l'input par "ACHAT..." ou "VENTE...". 
+            // Le programme va continuer juste en dessous et envoyer ça au serveur !
+        }
+        
+        // Sinon, interception classique (3 paramètres) pour vérifier la robustesse d'une vente normale
+        else if (sscanf(input, "%19s %19s %d", cmd, prod, &qte) == 3 && strcmp(cmd, "VENTE") == 0) {
+            int idx = trouver_produit(prod);
+            if (idx != -1 && mon_portefeuille[idx].quantite < qte) {
+                printf("Erreur locale : Tu ne peux pas vendre %d %s, tu n'en as que %d.\n> ", 
+                       qte, prod, mon_portefeuille[idx].quantite);
+                continue;
             }
         }
 
+        // On envoie la commande (classique ou générée par le Mode Auto)
         send(sock, input, strlen(input), 0);
 
         if (strcmp(input, "QUIT") == 0) {
@@ -112,10 +169,9 @@ int main() {
         if (valread > 0) {
             printf("%s", buffer);
 
-            // --- NOUVEAU : Mise à jour du portefeuille après la réponse du serveur ---
+            // Mise à jour du portefeuille
             if (strncmp(buffer, "Succès : Vous avez acheté", 25) == 0) {
                 float cout;
-                // On récupère le prix exact calculé par le serveur
                 sscanf(buffer, "Succès : Vous avez acheté %*d %*s pour %f", &cout);
                 int idx = trouver_produit(prod);
                 if (idx != -1) {
